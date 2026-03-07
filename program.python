@@ -1,0 +1,21 @@
+lower=int(input("Enter lowest number as lower bound to check : "))
+upper=int(input("Enter highest number as upper bound to check: "))
+c=0
+for i in range(lower, upper+1):
+     if (i == 1): 
+          continue
+  
+# flag variable to tell if i is prime or not 
+     flag = 1
+          
+     for j in range(2, i // 2 + 1): 
+          if (i % j == 0): 
+               flag = 0
+               break
+              
+# flag = 1 means i is prime 
+# and flag = 0 means i is not prime 
+     if (flag == 1): 
+          print(i, end = " ") 
+
+

@@ -16,6 +16,5 @@ for i in range(lower, upper+1):
 # flag = 1 means i is prime 
 # and flag = 0 means i is not prime 
      if (flag == 1): 
-          print(i, end = " ") 
-
-new version found:"orgin os 6"
+          print(i, end = " ")
+"new version found:orgin os 6"

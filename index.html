@@ -52,10 +52,17 @@
     <h2>Mode</h2>
     <div class="tabs">
       <button class="tab on" id="tTest" onclick="setMode('test')">Test</button>
-      <button class="tab" id="tSend" onclick="setMode('send')">Send</button>
-      <button class="tab" id="tRecv" onclick="setMode('recv')">Receive</button>
+      <button class="tab" id="tSend" onclick="setMode('send')">Create room</button>
+      <button class="tab" id="tRecv" onclick="setMode('recv')">Join room</button>
     </div>
     <div class="small" id="modeHelp">Test the sound presets on this phone with your mic, a demo sound or an audio file.</div>
+  </div>
+
+  <div class="card" style="border-color:var(--accent)">
+    <h2>Status</h2>
+    <div class="status" id="status" style="margin-top:0;font-size:14px">Ready.</div>
+    <div class="status" id="stats"></div>
+    <button class="btn" onclick="location.reload()">↻ Start over</button>
   </div>
 
   <!-- SOURCE (Test + Send) -->
@@ -73,24 +80,18 @@
 
   <!-- CONNECT -->
   <div class="card hide" id="sendCard">
-    <h2>Connect: sender</h2>
-    <div class="step">1. Choose a source above, then tap Create code.</div>
-    <button class="btn amber" onclick="makeOffer()">Create code</button>
-    <textarea id="offerOut" readonly placeholder="Your code appears here"></textarea>
-    <button class="btn" onclick="copyText('offerOut')">Copy code</button>
-    <div class="step" style="margin-top:12px">2. Send it to the other phone (WhatsApp etc). Paste its reply here:</div>
-    <textarea id="answerIn" placeholder="Paste reply code"></textarea>
-    <button class="btn primary" onclick="acceptAnswer()">Connect</button>
+    <h2>Create a room</h2>
+    <div class="step">1. Pick a source above (mic, demo or file).</div>
+    <div class="step">2. Tap Create room, then tell the other phone the 4 digits.</div>
+    <button class="btn amber" onclick="createRoom()">Create room</button>
+    <div id="roomCode" style="font-family:'Space Mono',monospace;font-size:64px;font-weight:700;text-align:center;letter-spacing:8px;margin-top:12px;color:var(--accent)"></div>
   </div>
 
   <div class="card hide" id="recvCard">
-    <h2>Connect: receiver</h2>
-    <div class="step">1. Paste the code from the sender:</div>
-    <textarea id="offerIn" placeholder="Paste sender code"></textarea>
-    <button class="btn amber" onclick="makeAnswer()">Create reply code</button>
-    <textarea id="answerOut" readonly placeholder="Reply code appears here"></textarea>
-    <button class="btn" onclick="copyText('answerOut')">Copy reply code</button>
-    <div class="step" style="margin-top:12px">2. Send the reply back to the sender. When they tap Connect, audio starts here.</div>
+    <h2>Join a room</h2>
+    <div class="step">Type the 4 digits shown on the other phone.</div>
+    <input id="joinCode" inputmode="numeric" maxlength="4" placeholder="0000" style="width:100%;margin-top:8px;background:var(--void);color:var(--paper);border:1px solid var(--steel);border-radius:3px;padding:12px;font-family:'Space Mono',monospace;font-size:40px;text-align:center;letter-spacing:10px">
+    <button class="btn primary" onclick="joinRoom()">Join room</button>
   </div>
 
   <!-- PRESETS -->
@@ -107,14 +108,13 @@
     <input type="range" id="boost" min="100" max="300" value="100">
     <div class="warn" id="warn">⚠ High volume can damage hearing and speakers. Keep the phone away from your ears.</div>
     <div class="meter"><i id="lvl"></i></div>
-    <div class="status" id="status">Ready.</div>
-    <div class="status" id="stats"></div>
   </div>
 
   <div class="small">Both phones need to open this page. Effects are applied on the phone that plays the sound. Works best on the same Wi-Fi or a hotspot. Sound travels directly between the phones (WebRTC).</div>
 </div>
 <div class="tape"></div>
 
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 
@@ -296,62 +296,56 @@ $('file').addEventListener('change', e => {
   status('Playing: ' + f.name, true);
 });
 
-/* ---------- WebRTC (copy/paste pairing, no server) ---------- */
-function mkPC(){
-  if (pc) pc.close();
-  pc = new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
-  pc.onconnectionstatechange = () => {
-    const s = pc.connectionState;
-    if (s === 'connected'){ status('Connected ✔ audio is flowing.', true); startStats(); keepAwake(); }
-    else if (s === 'failed' || s === 'disconnected') status('Link ' + s + '. Create new codes to reconnect.');
-  };
-  pc.ontrack = e => {
-    ensureCtx();
-    try { e.receiver.jitterBufferTarget = 0; } catch(_){}
-    try { e.receiver.playoutDelayHint = 0; } catch(_){}
-    remoteEl = new Audio(); remoteEl.srcObject = e.streams[0]; remoteEl.muted = true; remoteEl.play().catch(()=>{});
-    if (remoteNode) try { remoteNode.disconnect(); } catch(_){}
-    remoteNode = ctx.createMediaStreamSource(e.streams[0]); remoteNode.connect(N.fxIn);
-    status('Receiving audio ✔', true);
-  };
-  return pc;
-}
-function waitIce(){
-  return new Promise(res => {
-    if (pc.iceGatheringState === 'complete') return res();
-    pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') res(); });
-    setTimeout(res, 4000);
-  });
-}
-const enc = d => btoa(JSON.stringify(d)), dec = s => JSON.parse(atob(s.trim()));
-
-async function makeOffer(){
+/* ---------- rooms (PeerJS free broker + WebRTC audio) ---------- */
+let peer = null;
+function onRemote(stream, call){
   ensureCtx();
+  pc = call.peerConnection;
+  try { pc.getReceivers().forEach(r => { try { r.jitterBufferTarget = 0; } catch(_){} try { r.playoutDelayHint = 0; } catch(_){} }); } catch(_){}
+  remoteEl = new Audio(); remoteEl.srcObject = stream; remoteEl.muted = true; remoteEl.play().catch(()=>{});
+  if (remoteNode) try { remoteNode.disconnect(); } catch(_){}
+  remoteNode = ctx.createMediaStreamSource(stream); remoteNode.connect(N.fxIn);
+  status('Connected ✔ receiving audio', true); startStats(); keepAwake();
+}
+function needPeerJS(){
+  if (typeof Peer === 'undefined'){ status('Could not load the connection library. Check your internet and reload.'); return false; }
+  return true;
+}
+async function createRoom(){
+  ensureCtx(); if (!needPeerJS()) return;
   if (!curSrc) await useMic();
   if (!curSrc) return;
-  mkPC();
-  const track = N.tx.stream.getAudioTracks()[0];
-  const sender = pc.addTrack(track, N.tx.stream);
-  try { const p = sender.getParameters(); p.encodings = p.encodings || [{}]; p.encodings[0].maxBitrate = 96000; await sender.setParameters(p); } catch(_){}
-  await pc.setLocalDescription(await pc.createOffer());
-  status('Gathering network info…'); await waitIce();
-  $('offerOut').value = enc(pc.localDescription);
-  status('Code ready. Send it to the other phone.', true);
+  if (peer) peer.destroy();
+  const code = String(Math.floor(1000 + Math.random() * 9000));
+  peer = new Peer('echolink-' + code);
+  peer.on('open', () => { $('roomCode').textContent = code; status('Room ' + code + ' ready. Waiting for the other phone…', true); });
+  peer.on('error', e => {
+    if (e.type === 'unavailable-id') createRoom(); else status('Error: ' + e.type);
+  });
+  peer.on('connection', c => {
+    c.on('open', () => {
+      const call = peer.call(c.peer, N.tx.stream);
+      pc = call.peerConnection;
+      try { const sn = pc.getSenders()[0], p = sn.getParameters(); p.encodings = p.encodings || [{}]; p.encodings[0].maxBitrate = 96000; sn.setParameters(p); } catch(_){}
+      status('Phone joined ✔ sending audio', true); startStats(); keepAwake();
+    });
+    c.on('close', () => status('The other phone left.'));
+  });
 }
-async function acceptAnswer(){
-  try { await pc.setRemoteDescription(dec($('answerIn').value)); status('Connecting…'); }
-  catch(e){ status('Bad reply code. Create your code first, then paste the reply.'); }
-}
-async function makeAnswer(){
-  ensureCtx();
-  try {
-    mkPC();
-    await pc.setRemoteDescription(dec($('offerIn').value));
-    await pc.setLocalDescription(await pc.createAnswer());
-    status('Gathering network info…'); await waitIce();
-    $('answerOut').value = enc(pc.localDescription);
-    status('Reply ready. Send it back to the sender.', true);
-  } catch(e){ status('Bad code: ' + e.message); }
+function joinRoom(){
+  ensureCtx(); if (!needPeerJS()) return;
+  const code = $('joinCode').value.trim();
+  if (!/^\d{4}$/.test(code)) return status('Enter the 4 digits.');
+  if (peer) peer.destroy();
+  peer = new Peer();
+  status('Joining room ' + code + '…');
+  peer.on('call', call => { call.answer(); call.on('stream', st => onRemote(st, call)); });
+  peer.on('open', () => {
+    const c = peer.connect('echolink-' + code);
+    c.on('error', () => status('Could not reach room ' + code + '.'));
+    setTimeout(() => { if (!remoteNode) status('No answer from room ' + code + '. Check the digits, and that the other phone made the room.'); }, 8000);
+  });
+  peer.on('error', e => status(e.type === 'peer-unavailable' ? 'Room ' + code + ' not found. Check the digits.' : 'Error: ' + e.type));
 }
 function startStats(){
   clearInterval(statTimer);
@@ -379,8 +373,8 @@ function setMode(m){
   $('fxWhere').textContent = m === 'recv' ? '· applied here' : '';
   $('modeHelp').textContent = {
     test: 'Test the sound presets on this phone with your mic, a demo sound or an audio file.',
-    send: 'This phone captures sound and sends it. The other phone picks the sound environment.',
-    recv: 'This phone plays the incoming sound through the environment and volume boost.'
+    send: 'This phone sends its sound. The phone that joins plays it and picks the environment.',
+    recv: 'Join with the 4 digits. This phone plays the sound with your environment and volume boost.'
   }[m];
   $('srcNote').textContent = m === 'send' ? 'Choose what to send. Sound is not played on this phone.' : 'Wear headphones when using the mic in Test mode, or it will squeal.';
   route();

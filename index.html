@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>EchoLink</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{--void:#0a0b0c;--panel:#141618;--steel:#2a2e30;--accent:#ffb020;--alarm:#ff2d2d;--paper:#f2efe9;--ok:#3ddc84;--mute:#8a8f92}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--void);color:var(--paper);font-family:'Oswald',system-ui,sans-serif;-webkit-font-smoothing:antialiased;padding:0 0 40px}
+  .tape{height:12px;background-image:repeating-linear-gradient(45deg,var(--accent) 0 18px,#1a1a1a 18px 36px)}
+  .wrap{max-width:460px;margin:0 auto;padding:18px 16px}
+  h1{font-size:30px;letter-spacing:3px;font-weight:700}
+  .eyebrow{font-family:'Space Mono',monospace;font-size:11px;letter-spacing:3px;text-transform:uppercase;color:var(--accent);margin-bottom:6px}
+  .card{background:var(--panel);border:1px solid var(--steel);border-radius:4px;padding:16px;margin-top:14px}
+  .card h2{font-size:13px;letter-spacing:2px;text-transform:uppercase;color:var(--mute);font-weight:500;margin-bottom:12px}
+  .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  button{font-family:inherit;cursor:pointer}
+  .tab,.btn{background:var(--void);color:var(--paper);border:1px solid var(--steel);border-radius:3px;padding:12px 6px;font-size:14px;letter-spacing:1.5px;text-transform:uppercase;font-weight:500}
+  .tab.on{border-color:var(--accent);color:var(--accent)}
+  .btn.primary{background:var(--alarm);border-color:var(--alarm);font-weight:600}
+  .btn.amber{background:var(--accent);color:#170707;border-color:var(--accent);font-weight:600}
+  .btn{width:100%;margin-top:8px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .presets{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .preset{background:var(--void);border:1px solid var(--steel);color:var(--paper);border-radius:3px;padding:12px 2px;font-size:12px;letter-spacing:.5px;line-height:1.2}
+  .preset .ic{display:block;font-size:20px;margin-bottom:4px}
+  .preset.on{border-color:var(--accent);color:var(--accent);background:#1d1a10}
+  label{display:flex;justify-content:space-between;font-size:13px;letter-spacing:1px;margin:12px 0 6px}
+  label b{font-family:'Space Mono',monospace;color:var(--accent);font-weight:700}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  textarea{width:100%;height:84px;background:var(--void);color:var(--ok);border:1px solid var(--steel);border-radius:3px;padding:8px;font-family:'Space Mono',monospace;font-size:10px;resize:none;margin-top:6px}
+  .step{font-size:13px;color:#c9cccd;line-height:1.5;margin-bottom:4px}
+  .status{font-family:'Space Mono',monospace;font-size:12px;color:var(--mute);margin-top:10px;min-height:16px}
+  .status.ok{color:var(--ok)}
+  .meter{height:8px;background:var(--void);border:1px solid var(--steel);border-radius:2px;overflow:hidden;margin-top:12px}
+  .meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--ok),var(--accent),var(--alarm))}
+  .warn{font-size:12px;color:var(--alarm);margin-top:6px;display:none}
+  .hide{display:none}
+  .small{font-size:12px;color:var(--mute);line-height:1.5;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="tape"></div>
+<div class="wrap">
+  <div class="eyebrow">Low-latency audio link</div>
+  <h1>ECHOLINK</h1>
+
+  <div class="card">
+    <h2>Mode</h2>
+    <div class="tabs">
+      <button class="tab on" id="tTest" onclick="setMode('test')">Test</button>
+      <button class="tab" id="tSend" onclick="setMode('send')">Send</button>
+      <button class="tab" id="tRecv" onclick="setMode('recv')">Receive</button>
+    </div>
+    <div class="small" id="modeHelp">Test the sound presets on this phone with your mic, a demo sound or an audio file.</div>
+  </div>
+
+  <!-- SOURCE (Test + Send) -->
+  <div class="card" id="srcCard">
+    <h2>Audio source</h2>
+    <div class="row">
+      <button class="btn" onclick="useMic()">🎤 Microphone</button>
+      <button class="btn" onclick="useDemo()">🔔 Demo sound</button>
+    </div>
+    <button class="btn" onclick="document.getElementById('file').click()">🎵 Pick audio file</button>
+    <input type="file" id="file" accept="audio/*" class="hide">
+    <button class="btn" onclick="stopSource()">■ Stop source</button>
+    <div class="small" id="srcNote">Wear headphones when using the mic in Test mode, or it will squeal.</div>
+  </div>
+
+  <!-- CONNECT -->
+  <div class="card hide" id="sendCard">
+    <h2>Connect: sender</h2>
+    <div class="step">1. Choose a source above, then tap Create code.</div>
+    <button class="btn amber" onclick="makeOffer()">Create code</button>
+    <textarea id="offerOut" readonly placeholder="Your code appears here"></textarea>
+    <button class="btn" onclick="copyText('offerOut')">Copy code</button>
+    <div class="step" style="margin-top:12px">2. Send it to the other phone (WhatsApp etc). Paste its reply here:</div>
+    <textarea id="answerIn" placeholder="Paste reply code"></textarea>
+    <button class="btn primary" onclick="acceptAnswer()">Connect</button>
+  </div>
+
+  <div class="card hide" id="recvCard">
+    <h2>Connect: receiver</h2>
+    <div class="step">1. Paste the code from the sender:</div>
+    <textarea id="offerIn" placeholder="Paste sender code"></textarea>
+    <button class="btn amber" onclick="makeAnswer()">Create reply code</button>
+    <textarea id="answerOut" readonly placeholder="Reply code appears here"></textarea>
+    <button class="btn" onclick="copyText('answerOut')">Copy reply code</button>
+    <div class="step" style="margin-top:12px">2. Send the reply back to the sender. When they tap Connect, audio starts here.</div>
+  </div>
+
+  <!-- PRESETS -->
+  <div class="card" id="fxCard">
+    <h2>Sound environment <span id="fxWhere" style="color:var(--accent)"></span></h2>
+    <div class="presets" id="presets"></div>
+    <label>Effect amount <b id="amtV">100%</b></label>
+    <input type="range" id="amt" min="0" max="100" value="100">
+  </div>
+
+  <div class="card" id="outCard">
+    <h2>Output</h2>
+    <label>Master volume boost <b id="boostV">100%</b></label>
+    <input type="range" id="boost" min="100" max="300" value="100">
+    <div class="warn" id="warn">⚠ High volume can damage hearing and speakers. Keep the phone away from your ears.</div>
+    <div class="meter"><i id="lvl"></i></div>
+    <div class="status" id="status">Ready.</div>
+    <div class="status" id="stats"></div>
+  </div>
+
+  <div class="small">Both phones need to open this page. Effects are applied on the phone that plays the sound. Works best on the same Wi-Fi or a hotspot. Sound travels directly between the phones (WebRTC).</div>
+</div>
+<div class="tape"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+/* ---------- presets ---------- */
+// hp/lp: Hz | lo: low shelf dB | mf,mg: mid peak Hz,dB | hi: high shelf dB
+// rt: reverb seconds, rd: decay curve, dm: damping 0-1, rw: reverb wet
+// et: echo time s, ef: feedback, ew: echo wet | dr: drive | ns: radio noise
+const P = {
+  clean:     {n:'Clean',       i:'✨',hp:20, lp:20000,lo:0,mf:1000,mg:0,hi:0,rt:.1,rd:2,dm:.5,rw:0,  et:.1,ef:0,  ew:0,  dr:0,  ns:0},
+  theater:   {n:'Theater',     i:'🎭',hp:60, lp:12000,lo:2,mf:2500,mg:1,hi:0,rt:2.2,rd:2.5,dm:.35,rw:.35,et:.1,ef:0, ew:0,  dr:0,  ns:0},
+  bathroom:  {n:'Bathroom',    i:'🚿',hp:150,lp:9000, lo:-2,mf:3000,mg:3,hi:1,rt:1.1,rd:1.6,dm:.1,rw:.55,et:.03,ef:.35,ew:.25,dr:0, ns:0},
+  village:   {n:'Village Radio',i:'📻',hp:400,lp:3200, lo:-4,mf:1500,mg:5,hi:-3,rt:.2,rd:2,dm:.6,rw:.1,et:.1,ef:0,  ew:0,  dr:.5, ns:.035},
+  gym:       {n:'Gym',         i:'🏋️',hp:100,lp:8000, lo:-1,mf:2000,mg:1,hi:0,rt:1.6,rd:1.3,dm:.4,rw:.45,et:.09,ef:.25,ew:.15,dr:0, ns:0},
+  cathedral: {n:'Cathedral',   i:'⛪',hp:80, lp:7000, lo:0,mf:1200,mg:0,hi:-2,rt:5,rd:2,dm:.5,rw:.6, et:.1,ef:0,  ew:0,  dr:0,  ns:0},
+  cave:      {n:'Cave',        i:'🦇',hp:60, lp:5000, lo:3,mf:800,mg:-1,hi:-4,rt:3.5,rd:1.8,dm:.6,rw:.5,et:.35,ef:.5,ew:.35,dr:0,  ns:0},
+  stadium:   {n:'Stadium',     i:'🏟️',hp:120,lp:6500, lo:0,mf:2500,mg:2,hi:0,rt:2.8,rd:1.2,dm:.3,rw:.4,et:.25,ef:.4,ew:.4, dr:.2, ns:0},
+  telephone: {n:'Telephone',   i:'☎️',hp:300,lp:3400, lo:-6,mf:1800,mg:6,hi:-6,rt:.1,rd:2,dm:.5,rw:0, et:.1,ef:0,  ew:0,  dr:.35,ns:0},
+  underwater:{n:'Underwater',  i:'🌊',hp:40, lp:700,  lo:5,mf:400,mg:0,hi:-12,rt:1.5,rd:2,dm:.9,rw:.35,et:.12,ef:.45,ew:.2,dr:0,  ns:0},
+  car:       {n:'Car Interior',i:'🚗',hp:60, lp:6000, lo:4,mf:800,mg:-2,hi:-3,rt:.25,rd:2,dm:.8,rw:.2,et:.1,ef:0,  ew:0,  dr:0,  ns:0},
+};
+let cur = 'clean', amt = 1, irToken = 0;
+
+/* ---------- audio graph ---------- */
+let ctx, N = {}, curSrc = null, micStream = null, demoTimer = null, fileEl = null, fileNode = null;
+let mode = 'test', pc = null, remoteEl = null, remoteNode = null, statTimer = null, wakeLock = null;
+
+function ensureCtx(){
+  if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+  ctx = new (window.AudioContext || window.webkitAudioContext)({latencyHint: 'interactive'});
+  const g = () => ctx.createGain();
+  N.bus = g();                       // all sources enter here
+  N.tx = ctx.createMediaStreamDestination(); // pre-effect copy for sending
+  N.bus.connect(N.tx);
+  N.fxIn = g();                      // chain input (local source or remote audio)
+  N.hp = ctx.createBiquadFilter(); N.hp.type = 'highpass'; N.hp.Q.value = .7;
+  N.lp = ctx.createBiquadFilter(); N.lp.type = 'lowpass';  N.lp.Q.value = .7;
+  N.lo = ctx.createBiquadFilter(); N.lo.type = 'lowshelf'; N.lo.frequency.value = 200;
+  N.mid = ctx.createBiquadFilter(); N.mid.type = 'peaking'; N.mid.Q.value = 1;
+  N.hi = ctx.createBiquadFilter(); N.hi.type = 'highshelf'; N.hi.frequency.value = 4000;
+  N.shaper = ctx.createWaveShaper(); N.shaper.oversample = '2x';
+  N.dry = g();
+  N.conv = ctx.createConvolver(); N.wet = g(); N.wet.gain.value = 0;
+  N.delay = ctx.createDelay(1); N.fb = g(); N.echo = g();
+  N.noiseSrc = ctx.createBufferSource(); N.noiseSrc.buffer = makeNoise(); N.noiseSrc.loop = true;
+  N.noiseBp = ctx.createBiquadFilter(); N.noiseBp.type = 'bandpass'; N.noiseBp.frequency.value = 1800; N.noiseBp.Q.value = .5;
+  N.noise = g(); N.noise.gain.value = 0;
+  N.sum = g();
+  N.boost = g();
+  N.lim = ctx.createDynamicsCompressor();
+  N.lim.threshold.value = -4; N.lim.knee.value = 0; N.lim.ratio.value = 20; N.lim.attack.value = .003; N.lim.release.value = .1;
+  N.gate = g();                      // mutes speakers while sending
+  N.an = ctx.createAnalyser(); N.an.fftSize = 512;
+
+  N.fxIn.connect(N.hp); N.hp.connect(N.lp); N.lp.connect(N.lo); N.lo.connect(N.mid); N.mid.connect(N.hi);
+  N.hi.connect(N.shaper); N.shaper.connect(N.dry); N.dry.connect(N.sum);
+  N.shaper.connect(N.conv); N.conv.connect(N.wet); N.wet.connect(N.sum);
+  N.shaper.connect(N.delay); N.delay.connect(N.fb); N.fb.connect(N.delay); N.delay.connect(N.echo); N.echo.connect(N.sum);
+  N.noiseSrc.connect(N.noiseBp); N.noiseBp.connect(N.noise); N.noise.connect(N.sum); N.noiseSrc.start();
+  N.sum.connect(N.boost); N.boost.connect(N.lim); N.lim.connect(N.an); N.an.connect(N.gate); N.gate.connect(ctx.destination);
+  applyBoost(); applyPreset(true); route();
+  meterLoop();
+}
+
+function makeNoise(){
+  const len = ctx.sampleRate * 2, b = ctx.createBuffer(1, len, ctx.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < len; i++){
+    d[i] = (Math.random() * 2 - 1) * .5;
+    if (Math.random() < .0008) d[i] += (Math.random() * 2 - 1) * 2.5; // crackle pops
+  }
+  return b;
+}
+function makeIR(sec, decay, damp){
+  const len = Math.max(1, Math.floor(ctx.sampleRate * sec)), b = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let c = 0; c < 2; c++){
+    const d = b.getChannelData(c); let lp = 0;
+    for (let i = 0; i < len; i++){
+      const n = Math.random() * 2 - 1;
+      lp += (n - lp) * (1 - damp * .92);            // damping = darker tail
+      d[i] = lp * Math.pow(1 - i / len, decay * 2);
+    }
+  }
+  return b;
+}
+function driveCurve(dr){
+  const n = 1024, c = new Float32Array(n), k = 1 + dr * 6, m = Math.tanh(k);
+  for (let i = 0; i < n; i++){ const x = i / (n - 1) * 2 - 1; c[i] = dr === 0 ? x : Math.tanh(x * k) / m; }
+  return c;
+}
+function applyPreset(instant){
+  if (!ctx) return;
+  const p = P[cur], t = ctx.currentTime, s = instant ? 0.001 : 0.04;
+  N.hp.frequency.setTargetAtTime(p.hp, t, s); N.lp.frequency.setTargetAtTime(p.lp, t, s);
+  N.lo.gain.setTargetAtTime(p.lo, t, s); N.mid.frequency.setTargetAtTime(p.mf, t, s);
+  N.mid.gain.setTargetAtTime(p.mg, t, s); N.hi.gain.setTargetAtTime(p.hi, t, s);
+  N.shaper.curve = driveCurve(p.dr);
+  N.delay.delayTime.setTargetAtTime(p.et, t, s);
+  N.fb.gain.setTargetAtTime(p.ef, t, s);
+  N.echo.gain.setTargetAtTime(p.ew * amt, t, s);
+  N.noise.gain.setTargetAtTime(p.ns * amt, t, s);
+  N.dry.gain.setTargetAtTime(1 - .35 * p.rw * amt, t, s);
+  // reverb: fade out, swap impulse response, fade back (avoids clicks)
+  const tok = ++irToken;
+  N.wet.gain.setTargetAtTime(0, t, .02);
+  setTimeout(() => {
+    if (tok !== irToken) return;
+    if (p.rw > 0) N.conv.buffer = makeIR(p.rt, p.rd, p.dm);
+    N.wet.gain.setTargetAtTime(p.rw * amt * 1.4, ctx.currentTime, .04);
+  }, 90);
+}
+function applyBoost(){
+  const v = +$('boost').value; $('boostV').textContent = v + '%';
+  $('warn').style.display = v > 200 ? 'block' : 'none';
+  if (ctx) N.boost.gain.setTargetAtTime(v / 100, ctx.currentTime, .03);
+}
+function meterLoop(){
+  const a = new Uint8Array(N.an.fftSize);
+  (function f(){
+    N.an.getByteTimeDomainData(a); let s = 0;
+    for (const v of a){ const x = (v - 128) / 128; s += x * x; }
+    $('lvl').style.width = Math.min(100, Math.sqrt(s / a.length) * 220) + '%';
+    requestAnimationFrame(f);
+  })();
+}
+
+/* ---------- routing by mode ---------- */
+function route(){
+  if (!ctx) return;
+  try { N.bus.disconnect(N.fxIn); } catch(e){}
+  if (mode === 'test') N.bus.connect(N.fxIn);       // hear local source through effects
+  N.gate.gain.value = (mode === 'send') ? 0 : 1;    // sender is silent locally
+}
+
+/* ---------- sources ---------- */
+function setSrc(node){
+  stopSource(true);
+  curSrc = node; node.connect(N.bus);
+}
+function stopSource(keep){
+  if (curSrc){ try { curSrc.disconnect(); } catch(e){} curSrc = null; }
+  if (demoTimer){ clearInterval(demoTimer); demoTimer = null; }
+  if (micStream){ micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+  if (fileEl) fileEl.pause();
+  if (!keep) status('Source stopped.');
+}
+async function useMic(){
+  ensureCtx();
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    return status('Mic not available here. Open the page from an https:// link (e.g. Netlify Drop / GitHub Pages) or use Demo sound / audio file.');
+  }
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,latency:0}});
+    stopSource(true); micStream = s;
+    curSrc = ctx.createMediaStreamSource(s); curSrc.connect(N.bus);
+    status('Microphone live.', true);
+  } catch(e){ status('Mic blocked: ' + e.message + '. Allow it in the browser, or use Demo sound / file.'); }
+}
+function useDemo(){
+  ensureCtx(); stopSource(true);
+  const out = ctx.createGain(); out.gain.value = .9; curSrc = out; out.connect(N.bus);
+  const hit = () => {
+    const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'triangle'; o.frequency.value = [330,392,440,523][Math.floor(Math.random()*4)];
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.5, t + .01); g.gain.exponentialRampToValueAtTime(.001, t + .35);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + .4);
+    const nb = ctx.createBufferSource(); nb.buffer = N.noiseSrc.buffer;      // clap burst
+    const ng = ctx.createGain(); ng.gain.setValueAtTime(.5, t); ng.gain.exponentialRampToValueAtTime(.001, t + .08);
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1500;
+    nb.connect(bp); bp.connect(ng); ng.connect(out); nb.start(t, Math.random()); nb.stop(t + .1);
+  };
+  hit(); demoTimer = setInterval(hit, 900);
+  status('Demo sound playing.', true);
+}
+$('file').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  ensureCtx(); stopSource(true);
+  if (!fileEl){ fileEl = new Audio(); fileEl.loop = true; fileEl.crossOrigin = 'anonymous'; fileNode = ctx.createMediaElementSource(fileEl); }
+  fileEl.src = URL.createObjectURL(f); fileEl.play();
+  curSrc = fileNode; fileNode.connect(N.bus);
+  status('Playing: ' + f.name, true);
+});
+
+/* ---------- WebRTC (copy/paste pairing, no server) ---------- */
+function mkPC(){
+  if (pc) pc.close();
+  pc = new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
+  pc.onconnectionstatechange = () => {
+    const s = pc.connectionState;
+    if (s === 'connected'){ status('Connected ✔ audio is flowing.', true); startStats(); keepAwake(); }
+    else if (s === 'failed' || s === 'disconnected') status('Link ' + s + '. Create new codes to reconnect.');
+  };
+  pc.ontrack = e => {
+    ensureCtx();
+    try { e.receiver.jitterBufferTarget = 0; } catch(_){}
+    try { e.receiver.playoutDelayHint = 0; } catch(_){}
+    remoteEl = new Audio(); remoteEl.srcObject = e.streams[0]; remoteEl.muted = true; remoteEl.play().catch(()=>{});
+    if (remoteNode) try { remoteNode.disconnect(); } catch(_){}
+    remoteNode = ctx.createMediaStreamSource(e.streams[0]); remoteNode.connect(N.fxIn);
+    status('Receiving audio ✔', true);
+  };
+  return pc;
+}
+function waitIce(){
+  return new Promise(res => {
+    if (pc.iceGatheringState === 'complete') return res();
+    pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') res(); });
+    setTimeout(res, 4000);
+  });
+}
+const enc = d => btoa(JSON.stringify(d)), dec = s => JSON.parse(atob(s.trim()));
+
+async function makeOffer(){
+  ensureCtx();
+  if (!curSrc) await useMic();
+  if (!curSrc) return;
+  mkPC();
+  const track = N.tx.stream.getAudioTracks()[0];
+  const sender = pc.addTrack(track, N.tx.stream);
+  try { const p = sender.getParameters(); p.encodings = p.encodings || [{}]; p.encodings[0].maxBitrate = 96000; await sender.setParameters(p); } catch(_){}
+  await pc.setLocalDescription(await pc.createOffer());
+  status('Gathering network info…'); await waitIce();
+  $('offerOut').value = enc(pc.localDescription);
+  status('Code ready. Send it to the other phone.', true);
+}
+async function acceptAnswer(){
+  try { await pc.setRemoteDescription(dec($('answerIn').value)); status('Connecting…'); }
+  catch(e){ status('Bad reply code. Create your code first, then paste the reply.'); }
+}
+async function makeAnswer(){
+  ensureCtx();
+  try {
+    mkPC();
+    await pc.setRemoteDescription(dec($('offerIn').value));
+    await pc.setLocalDescription(await pc.createAnswer());
+    status('Gathering network info…'); await waitIce();
+    $('answerOut').value = enc(pc.localDescription);
+    status('Reply ready. Send it back to the sender.', true);
+  } catch(e){ status('Bad code: ' + e.message); }
+}
+function startStats(){
+  clearInterval(statTimer);
+  statTimer = setInterval(async () => {
+    if (!pc) return;
+    const r = await pc.getStats(); let rtt = null, lost = 0, jit = null;
+    r.forEach(s => {
+      if (s.type === 'candidate-pair' && s.state === 'succeeded' && s.currentRoundTripTime != null) rtt = Math.round(s.currentRoundTripTime * 1000);
+      if (s.type === 'inbound-rtp' && s.kind === 'audio'){ lost = s.packetsLost; jit = Math.round((s.jitter || 0) * 1000); }
+    });
+    $('stats').textContent = 'RTT ' + (rtt ?? '–') + ' ms' + (jit != null ? ' · jitter ' + jit + ' ms · lost ' + lost : '');
+  }, 1000);
+}
+async function keepAwake(){ try { wakeLock = await navigator.wakeLock.request('screen'); } catch(_){} }
+
+/* ---------- UI ---------- */
+function setMode(m){
+  mode = m;
+  ['test','send','recv'].forEach(k => $({test:'tTest',send:'tSend',recv:'tRecv'}[k]).classList.toggle('on', k === m));
+  $('srcCard').classList.toggle('hide', m === 'recv');
+  $('sendCard').classList.toggle('hide', m !== 'send');
+  $('recvCard').classList.toggle('hide', m !== 'recv');
+  $('fxCard').classList.toggle('hide', m === 'send');
+  $('outCard').classList.toggle('hide', m === 'send');
+  $('fxWhere').textContent = m === 'recv' ? '· applied here' : '';
+  $('modeHelp').textContent = {
+    test: 'Test the sound presets on this phone with your mic, a demo sound or an audio file.',
+    send: 'This phone captures sound and sends it. The other phone picks the sound environment.',
+    recv: 'This phone plays the incoming sound through the environment and volume boost.'
+  }[m];
+  $('srcNote').textContent = m === 'send' ? 'Choose what to send. Sound is not played on this phone.' : 'Wear headphones when using the mic in Test mode, or it will squeal.';
+  route();
+}
+function status(t, ok){ const s = $('status'); s.textContent = t; s.className = 'status' + (ok ? ' ok' : ''); }
+function copyText(id){
+  const el = $(id); el.select();
+  (navigator.clipboard ? navigator.clipboard.writeText(el.value) : Promise.reject()).catch(() => document.execCommand('copy'));
+  status('Copied.', true);
+}
+
+const pg = $('presets');
+Object.entries(P).forEach(([k, p]) => {
+  const b = document.createElement('button');
+  b.className = 'preset' + (k === cur ? ' on' : ''); b.id = 'p_' + k;
+  b.innerHTML = '<span class="ic">' + p.i + '</span>' + p.n;
+  b.onclick = () => {
+    ensureCtx(); cur = k;
+    document.querySelectorAll('.preset').forEach(x => x.classList.remove('on')); b.classList.add('on');
+    applyPreset();
+  };
+  pg.appendChild(b);
+});
+$('amt').oninput = e => { amt = e.target.value / 100; $('amtV').textContent = e.target.value + '%'; applyPreset(); };
+$('boost').oninput = () => { ensureCtx(); applyBoost(); };
+document.addEventListener('visibilitychange', () => { if (ctx && ctx.state === 'suspended') ctx.resume(); });
+</script>
+</body>
+</html>
